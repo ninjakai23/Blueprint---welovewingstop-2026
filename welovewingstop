@@ -1,0 +1,75 @@
+const int IR_SENSOR_PIN = 2;
+const int BUTTON_PIN = 3;
+const int BUZZER_PIN = 8;
+
+const unsigned long DETECTION_DELAY = 15000;
+const unsigned long DOUBLE_TAP_WINDOW = 500;
+const int BUZZ_FREQUENCY = 2000;
+
+bool safeMode = false;
+bool buzzerOn = false;
+unsigned long detectStartTime = 0;
+bool wasDetecting = false;
+
+unsigned long firstTapTime = 0;
+int tapCount = 0;
+bool lastButtonState = HIGH;
+
+void setup() {
+  pinMode(IR_SENSOR_PIN, INPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  pinMode(BUZZER_PIN, OUTPUT);
+  noTone(BUZZER_PIN);
+}
+
+void loop() {
+  bool reading = digitalRead(BUTTON_PIN);
+  unsigned long currentTime = millis();
+  
+  // Button pressed - STOP EVERYTHING IMMEDIATELY
+  if (reading == LOW && lastButtonState == HIGH) {
+    noTone(BUZZER_PIN);
+    buzzerOn = false;
+    wasDetecting = false;
+    detectStartTime = currentTime;  // Reset 15 sec timer
+    
+    tapCount++;
+    if (tapCount == 1) {
+      firstTapTime = currentTime;
+    }
+    delay(50);
+  }
+  lastButtonState = reading;
+  
+  // Process taps after window
+  if (tapCount > 0 && (currentTime - firstTapTime > DOUBLE_TAP_WINDOW)) {
+    if (tapCount >= 2) {
+      // Double tap - I'm safe, stay silent
+      safeMode = true;
+    } else {
+      // Single tap - keep monitoring (timer already reset)
+      safeMode = false;
+    }
+    tapCount = 0;
+  }
+  
+  // IR Detection (only when not in safe mode)
+  if (!safeMode) {
+    bool objectDetected = (digitalRead(IR_SENSOR_PIN) == HIGH);
+    
+    if (objectDetected) {
+      if (!wasDetecting) {
+        wasDetecting = true;
+        detectStartTime = currentTime;
+      }
+      
+      if ((currentTime - detectStartTime >= DETECTION_DELAY) && !buzzerOn) {
+        buzzerOn = true;
+        tone(BUZZER_PIN, BUZZ_FREQUENCY);
+      }
+    } else {
+      wasDetecting = false;
+      detectStartTime = currentTime;
+    }
+  
+
